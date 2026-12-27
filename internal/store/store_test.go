@@ -254,8 +254,17 @@ func TestCreateRecordUpdatesOverviews(t *testing.T) {
 	if after.QuickMetrics.ChargesThisMonth != before.QuickMetrics.ChargesThisMonth+1 {
 		t.Fatalf("chargesThisMonth did not grow by 1")
 	}
-	if after.RecentRecords[0].Title != "充电 · 测试超充站" {
-		t.Fatalf("new record should show up first in recent records: %+v", after.RecentRecords[0])
+	// 种子数据里有「今天 17:30」这种固定时刻的流水，新记录按当前时间排序，
+	// 位置会随时钟变化，因此只断言它出现在最近流水里。
+	foundNew := false
+	for _, record := range after.RecentRecords {
+		if record.Title == "充电 · 测试超充站" {
+			foundNew = true
+			break
+		}
+	}
+	if !foundNew {
+		t.Fatalf("new record %q should show up in recent records: %+v", "充电 · 测试超充站", after.RecentRecords)
 	}
 
 	bills, err := st.BillsOverview(ctx, currentMonthStart(time.Now()))
