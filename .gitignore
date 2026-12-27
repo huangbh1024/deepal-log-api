@@ -1,0 +1,22 @@
+# 二进制与构建产物
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.test
+*.out
+
+# 覆盖率报告
+coverage.*
+
+# 本地环境变量
+.env
+.env.*
+
+# 编辑器 / 系统文件
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp

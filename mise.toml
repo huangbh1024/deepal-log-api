@@ -1,0 +1,3 @@
+[tools]
+"conda:mysql-client" = "9.7.4"
+"conda:mysql-server" = "9.7.4"
