@@ -20,3 +20,6 @@ coverage.*
 .DS_Store
 Thumbs.db
 *.swp
+
+# 本地抓包笔记：含真实车辆 / 账号凭据与签名信息，只在本地保留，不要提交或推送
+/docs/deepal-api.md
