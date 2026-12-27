@@ -52,6 +52,7 @@ func (s *Server) buildRoutes() []route {
 		{http.MethodPatch, "/api/profile/preferences", s.handleUpdatePreferences},
 		{http.MethodGet, "/api/notifications", s.handleNotifications},
 		{http.MethodGet, "/api/vehicles", s.handleVehicles},
+		{http.MethodGet, "/api/records", s.handleListRecords},
 	}
 }
 
