@@ -42,6 +42,7 @@ func (s *Server) buildRoutes() []route {
 	return []route{
 		{http.MethodGet, "/healthz", s.handleHealth},
 		{http.MethodGet, "/api/energy/overview", s.handleEnergyOverview},
+		{http.MethodGet, "/api/bills/overview", s.handleBillsOverview},
 	}
 }
 
