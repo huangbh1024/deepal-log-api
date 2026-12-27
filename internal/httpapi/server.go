@@ -50,6 +50,7 @@ func (s *Server) buildRoutes() []route {
 		{http.MethodPost, "/api/records", s.handleCreateRecord},
 		{http.MethodPost, "/api/ocr/receipt", s.handleOcrReceipt},
 		{http.MethodPatch, "/api/profile/preferences", s.handleUpdatePreferences},
+		{http.MethodGet, "/api/notifications", s.handleNotifications},
 	}
 }
 
