@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -40,6 +41,7 @@ func New(st *store.Store, logger *slog.Logger) http.Handler {
 func (s *Server) buildRoutes() []route {
 	return []route{
 		{http.MethodGet, "/healthz", s.handleHealth},
+		{http.MethodGet, "/api/energy/overview", s.handleEnergyOverview},
 	}
 }
 
@@ -75,4 +77,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// fail 把 store 层错误映射为统一的 JSON 错误响应。
+func (s *Server) fail(w http.ResponseWriter, operation string, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, codeNotFound, "数据尚未初始化，请先准备演示数据")
+		return
+	}
+	s.logger.Error("处理请求失败", "operation", operation, "error", err)
+	writeError(w, http.StatusInternalServerError, codeInternalError, "服务内部错误，请稍后重试")
 }
