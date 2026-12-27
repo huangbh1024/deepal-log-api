@@ -45,6 +45,7 @@ func (s *Server) buildRoutes() []route {
 		{http.MethodGet, "/api/bills/overview", s.handleBillsOverview},
 		{http.MethodGet, "/api/stats/overview", s.handleStatsOverview},
 		{http.MethodGet, "/api/profile/overview", s.handleProfileOverview},
+		{http.MethodPost, "/api/records", s.handleCreateRecord},
 	}
 }
 
