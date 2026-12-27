@@ -40,6 +40,31 @@ curl http://127.0.0.1:8080/healthz
 | `DEEPAL_AUTO_SEED` | `true` | 启动时是否在空库写入演示数据 |
 | `DEEPAL_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 
+## Docker 部署
+
+仓库自带 `Dockerfile` 与 `docker-compose.yml`，一条命令即可拉起 `api` + `mysql` 两个容器
+（MySQL 只在 compose 内部网络可达，不映射宿主机端口）。
+
+```bash
+# 1. 准备环境变量（.env 已被 .gitignore 忽略，不要提交）
+cp .env.example .env
+# 编辑 .env：DEEPAL_MYSQL_ROOT_PASSWORD 换成随机串（openssl rand -hex 16），DEEPAL_API_PORT 默认 18080
+
+# 2. 构建并启动（首次启动自动建库 → 迁移 → 写入演示数据）
+docker compose up -d --build
+
+# 3. 查看状态与日志
+docker compose ps
+docker compose logs -f api
+
+# 4. 探活
+curl http://127.0.0.1:18080/healthz
+```
+
+- 数据持久化在命名卷 `deepal-log-api_mysql-data`；`docker compose down` 不会删数据，加 `-v` 才会清空。
+- 容器时区固定 `Asia/Shanghai`，保证「今天 / 昨天」分组与界面显示一致。
+- 升级：`git pull && docker compose up -d --build`。
+
 ## 接口一览
 
 | # | 方法与路径 | 说明 | 契约状态 |

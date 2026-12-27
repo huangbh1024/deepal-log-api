@@ -1,0 +1,16 @@
+.git
+.github
+.gitignore
+.dockerignore
+.env
+.env.*
+docs
+bin
+dist
+scripts
+*.exe
+*.test
+*.out
+coverage.*
+my.ini
+mise.toml
