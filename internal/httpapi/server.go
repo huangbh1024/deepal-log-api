@@ -10,12 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/huangbh1024/deepal-log-api/internal/ocr"
 	"github.com/huangbh1024/deepal-log-api/internal/store"
 )
 
 // Server 承载全部 HTTP 接口。
 type Server struct {
 	store  *store.Store
+	ocr    ocr.Recognizer
 	logger *slog.Logger
 	routes []route
 }
@@ -27,8 +29,8 @@ type route struct {
 }
 
 // New 组装路由与中间件，返回可直接挂到 http.Server 的 Handler。
-func New(st *store.Store, logger *slog.Logger) http.Handler {
-	s := &Server{store: st, logger: logger}
+func New(st *store.Store, recognizer ocr.Recognizer, logger *slog.Logger) http.Handler {
+	s := &Server{store: st, ocr: recognizer, logger: logger}
 	s.routes = s.buildRoutes()
 
 	var handler http.Handler = s
@@ -46,6 +48,7 @@ func (s *Server) buildRoutes() []route {
 		{http.MethodGet, "/api/stats/overview", s.handleStatsOverview},
 		{http.MethodGet, "/api/profile/overview", s.handleProfileOverview},
 		{http.MethodPost, "/api/records", s.handleCreateRecord},
+		{http.MethodPost, "/api/ocr/receipt", s.handleOcrReceipt},
 	}
 }
 
