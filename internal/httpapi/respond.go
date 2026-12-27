@@ -7,12 +7,13 @@ import (
 
 // 错误码：客户端按 code 做分支，message 直接展示给用户。
 const (
-	codeInvalidRequest   = "invalid_request"
-	codeNotFound         = "not_found"
-	codeMethodNotAllowed = "method_not_allowed"
-	codePayloadTooLarge  = "payload_too_large"
-	codeUnsupportedMedia = "unsupported_media_type"
-	codeInternalError    = "internal_error"
+	codeInvalidRequest     = "invalid_request"
+	codeNotFound           = "not_found"
+	codeMethodNotAllowed   = "method_not_allowed"
+	codePayloadTooLarge    = "payload_too_large"
+	codeUnsupportedMedia   = "unsupported_media_type"
+	codeServiceUnavailable = "service_unavailable"
+	codeInternalError      = "internal_error"
 )
 
 // errorBody 是契约约定的统一错误体：{ "code": "…", "message": "…" }。

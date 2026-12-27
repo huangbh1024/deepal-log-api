@@ -13,6 +13,7 @@ import (
 
 	"github.com/huangbh1024/deepal-log-api/internal/config"
 	"github.com/huangbh1024/deepal-log-api/internal/httpapi"
+	"github.com/huangbh1024/deepal-log-api/internal/store"
 )
 
 func main() {
@@ -33,9 +34,25 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	db, err := store.Open(ctx, cfg.DSN)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+
+	if err := store.Migrate(ctx, db); err != nil {
+		return err
+	}
+	if cfg.AutoSeed {
+		if err := store.SeedDemo(ctx, db); err != nil {
+			return err
+		}
+	}
+	logger.Info("数据库就绪", "dsn", "已连接")
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(logger),
+		Handler:           httpapi.New(store.New(db), logger),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

@@ -2,14 +2,19 @@
 package httpapi
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
+	"time"
+
+	"github.com/huangbh1024/deepal-log-api/internal/store"
 )
 
 // Server 承载全部 HTTP 接口。
 type Server struct {
+	store  *store.Store
 	logger *slog.Logger
 	routes []route
 }
@@ -21,8 +26,8 @@ type route struct {
 }
 
 // New 组装路由与中间件，返回可直接挂到 http.Server 的 Handler。
-func New(logger *slog.Logger) http.Handler {
-	s := &Server{logger: logger}
+func New(st *store.Store, logger *slog.Logger) http.Handler {
+	s := &Server{store: st, logger: logger}
 	s.routes = s.buildRoutes()
 
 	var handler http.Handler = s
@@ -62,5 +67,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := s.store.Ping(ctx); err != nil {
+		s.logger.Error("健康检查失败", "error", err)
+		writeError(w, http.StatusServiceUnavailable, codeServiceUnavailable, "数据库暂时不可用")
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
