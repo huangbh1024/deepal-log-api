@@ -16,6 +16,10 @@ mise install
 # 2. 启动本地 MySQL（数据目录在用户目录，脚本在 scripts/ 下）
 #    已有计划任务时直接： schtasks /Run /TN MySQL-mise
 #    或手工前台启动： mysqld --defaults-file=D:\Codes\deepal-log-api\my.ini
+#    （重新注册计划任务的脚本会读取环境变量 DEEPAL_MYSQL_ROOT_PASSWORD）
+
+# 2.5 本机 MySQL root 有口令时，用环境变量传入 DSN（口令不要写进仓库）
+$env:DEEPAL_DSN = 'root:你的口令@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4'
 
 # 3. 启动 API 服务（默认 :8080）
 go run ./cmd/server
@@ -32,7 +36,7 @@ curl http://127.0.0.1:8080/healthz
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `DEEPAL_ADDR` | `:8080` | HTTP 监听地址 |
-| `DEEPAL_DSN` | `root:your_password@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` | MySQL DSN；`parseTime`/`loc=UTC`/`multiStatements` 由程序统一设置，无需手写 |
+| `DEEPAL_DSN` | `root@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` | MySQL DSN；`parseTime`/`loc=UTC`/`multiStatements` 由程序统一设置，无需手写。本地 root 有口令时用环境变量覆盖，例如 `root:你的口令@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` |
 | `DEEPAL_AUTO_SEED` | `true` | 启动时是否在空库写入演示数据 |
 | `DEEPAL_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 
@@ -156,7 +160,7 @@ curl http://127.0.0.1:8080/healthz
 
 ```powershell
 go test ./...                                  # 单测；MySQL 集成测试自动跳过
-$env:DEEPAL_TEST_DSN='root:your_password@tcp(127.0.0.1:3306)/deepal_log_test?charset=utf8mb4'
+$env:DEEPAL_TEST_DSN='root:你的口令@tcp(127.0.0.1:3306)/deepal_log_test?charset=utf8mb4'
 go test ./...                                  # 连本地 MySQL 跑集成测试（会重建 deepal_log_test 库）
 ```
 
