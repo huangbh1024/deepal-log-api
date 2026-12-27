@@ -167,7 +167,7 @@ func seedDriving(ctx context.Context, tx *sql.Tx, vehicleID int64, today time.Ti
 		date := time.Date(today.Year(), today.Month(), day, 0, 0, 0, 0, today.Location())
 		if _, err := tx.ExecContext(ctx, `
 INSERT INTO driving_daily (vehicle_id, day, distance_km, kwh_per_100km)
-VALUES (?, ?, ?, ?)`, vehicleID, date, distances[day], kwhPer100Km); err != nil {
+VALUES (?, ?, ?, ?)`, vehicleID, dateString(date), distances[day], kwhPer100Km); err != nil {
 			return err
 		}
 	}
@@ -347,8 +347,8 @@ type seedRecord struct {
 var historicalMonthlyTotals = map[int]int{
 	1: 97600, 2: 81800, 3: 85000, 4: 90000, 5: 80000,
 	6: 100000, 7: 96000, 8: 88000, 9: 90000, 10: 70000, 11: 80000,
-	12: 80000, 13: 80000, 14: 80000, 15: 80000, 16: 80000, 17: 80000, 18: 80000,
-	19: 80000, 20: 80000, 21: 80000, 22: 80000, 23: 79000,
+	12: 94750, 13: 94750, 14: 94750, 15: 94750, 16: 94750, 17: 94750, 18: 94750,
+	19: 94750, 20: 94750, 21: 94750, 22: 94750, 23: 94750,
 }
 
 func seedRecords(ctx context.Context, tx *sql.Tx, vehicleID int64, today time.Time) error {

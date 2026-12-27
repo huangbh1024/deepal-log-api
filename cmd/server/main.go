@@ -13,6 +13,7 @@ import (
 
 	"github.com/huangbh1024/deepal-log-api/internal/config"
 	"github.com/huangbh1024/deepal-log-api/internal/httpapi"
+	"github.com/huangbh1024/deepal-log-api/internal/ocr"
 	"github.com/huangbh1024/deepal-log-api/internal/store"
 )
 
@@ -52,7 +53,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(store.New(db), logger),
+		Handler:           httpapi.New(store.New(db), ocr.DemoRecognizer{}, logger),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

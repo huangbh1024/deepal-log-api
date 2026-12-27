@@ -3,18 +3,21 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/huangbh1024/deepal-log-api/internal/ocr"
 	"github.com/huangbh1024/deepal-log-api/internal/store"
 )
 
 // Server 承载全部 HTTP 接口。
 type Server struct {
 	store  *store.Store
+	ocr    ocr.Recognizer
 	logger *slog.Logger
 	routes []route
 }
@@ -26,8 +29,8 @@ type route struct {
 }
 
 // New 组装路由与中间件，返回可直接挂到 http.Server 的 Handler。
-func New(st *store.Store, logger *slog.Logger) http.Handler {
-	s := &Server{store: st, logger: logger}
+func New(st *store.Store, recognizer ocr.Recognizer, logger *slog.Logger) http.Handler {
+	s := &Server{store: st, ocr: recognizer, logger: logger}
 	s.routes = s.buildRoutes()
 
 	var handler http.Handler = s
@@ -40,6 +43,16 @@ func New(st *store.Store, logger *slog.Logger) http.Handler {
 func (s *Server) buildRoutes() []route {
 	return []route{
 		{http.MethodGet, "/healthz", s.handleHealth},
+		{http.MethodGet, "/api/energy/overview", s.handleEnergyOverview},
+		{http.MethodGet, "/api/bills/overview", s.handleBillsOverview},
+		{http.MethodGet, "/api/stats/overview", s.handleStatsOverview},
+		{http.MethodGet, "/api/profile/overview", s.handleProfileOverview},
+		{http.MethodPost, "/api/records", s.handleCreateRecord},
+		{http.MethodPost, "/api/ocr/receipt", s.handleOcrReceipt},
+		{http.MethodPatch, "/api/profile/preferences", s.handleUpdatePreferences},
+		{http.MethodGet, "/api/notifications", s.handleNotifications},
+		{http.MethodGet, "/api/vehicles", s.handleVehicles},
+		{http.MethodGet, "/api/records", s.handleListRecords},
 	}
 }
 
@@ -75,4 +88,14 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// fail 把 store 层错误映射为统一的 JSON 错误响应。
+func (s *Server) fail(w http.ResponseWriter, operation string, err error) {
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, codeNotFound, "数据尚未初始化，请先准备演示数据")
+		return
+	}
+	s.logger.Error("处理请求失败", "operation", operation, "error", err)
+	writeError(w, http.StatusInternalServerError, codeInternalError, "服务内部错误，请稍后重试")
 }

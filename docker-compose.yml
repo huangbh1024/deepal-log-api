@@ -1,0 +1,51 @@
+name: deepal-log-api
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DEEPAL_MYSQL_ROOT_PASSWORD:?请在 .env 中设置 DEEPAL_MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: deepal_log
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [deepal]
+
+  api:
+    build:
+      context: .
+    image: deepal-log-api:local
+    restart: unless-stopped
+    environment:
+      DEEPAL_ADDR: ":8080"
+      DEEPAL_DSN: "root:${DEEPAL_MYSQL_ROOT_PASSWORD}@tcp(mysql:3306)/deepal_log?charset=utf8mb4"
+      DEEPAL_AUTO_SEED: "true"
+      DEEPAL_LOG_LEVEL: "info"
+      TZ: Asia/Shanghai
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "${DEEPAL_API_PORT:-18080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [deepal]
+
+volumes:
+  mysql-data:
+
+networks:
+  deepal:
