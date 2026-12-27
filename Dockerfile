@@ -3,7 +3,9 @@
 # 构建阶段：静态编译，产物不依赖 libc
 FROM golang:1.27-alpine AS build
 WORKDIR /src
-ENV CGO_ENABLED=0
+# 国内服务器直连 proxy.golang.org 会超时，默认走 goproxy.cn，可用 build-arg GOPROXY 覆盖
+ARG GOPROXY=https://goproxy.cn,direct
+ENV CGO_ENABLED=0 GOPROXY=${GOPROXY} GOTOOLCHAIN=local
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
