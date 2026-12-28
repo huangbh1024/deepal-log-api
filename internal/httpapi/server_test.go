@@ -12,7 +12,7 @@ import (
 )
 
 func newTestHandler() http.Handler {
-	return New(nil, ocr.DemoRecognizer{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return New(nil, ocr.DemoRecognizer{}, slog.New(slog.NewTextHandler(io.Discard, nil)), "")
 }
 
 func TestUnknownRouteReturnsJSONError(t *testing.T) {

@@ -38,6 +38,7 @@ curl http://127.0.0.1:8080/healthz
 | `DEEPAL_ADDR` | `:8080` | HTTP 监听地址 |
 | `DEEPAL_DSN` | `root@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` | MySQL DSN；`parseTime`/`loc=UTC`/`multiStatements` 由程序统一设置，无需手写。本地 root 有口令时用环境变量覆盖，例如 `root:你的口令@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` |
 | `DEEPAL_AUTO_SEED` | `true` | 启动时是否在空库写入演示数据 |
+| `DEEPAL_INGEST_KEY` | 空 | deepal-lsp 上报车况接口（`POST /api/vehicle/condition`）的共享密钥，请求头 `X-Deepal-Log-Key` 要与之相等；留空 = 不开放上报（返回 503）。值要和 deepal-lsp 的 `Const.CONDITION_API_KEY` 一致 |
 | `DEEPAL_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 
 ## Docker 部署
@@ -79,6 +80,8 @@ curl http://127.0.0.1:18080/healthz
 | 8 | `GET /api/notifications` | 顶栏未读铃铛 | 待确认项 · 提案实现 |
 | 9 | `GET /api/vehicles` | 首页「切换车辆」 | 待确认项 · 提案实现 |
 | 10 | `GET /api/records?page=&size=&month=&category=` | 「全部记录」分页 | 待确认项 · 提案实现 |
+| 11 | `POST /api/vehicle/condition` | deepal-lsp 上报实时车况（写 `vehicle_conditions` + 更新 `vehicles`） | 附加（模块 → 服务端） |
+| 12 | `GET /api/vehicle/condition` | 最近一次上报的车况快照 | 附加 |
 | — | `GET /healthz` | 存活探针（会 ping 数据库） | 附加 |
 
 ### 通用约定
@@ -86,7 +89,7 @@ curl http://127.0.0.1:18080/healthz
 - 金额：整数「分」，字段以 `Cents` 结尾；百分比 0~100；时间：UTC，ISO-8601（如 `2026-12-27T02:25:00Z`）。
 - 枚举：固定英文 code（与客户端 `domain` 模型一致），中文文案由客户端映射。
 - 错误：非 2xx 统一 `{ "code": "…", "message": "…" }`，`message` 可直接展示。
-  目前 code 有 `invalid_request`(400)、`not_found`(404)、`method_not_allowed`(405)、
+  目前 code 有 `invalid_request`(400)、`unauthorized`(401)、`not_found`(404)、`method_not_allowed`(405)、
   `payload_too_large`(413)、`unsupported_media_type`(415)、`service_unavailable`(503)、`internal_error`(500)。
 
 ### 1. `GET /api/energy/overview`
@@ -150,6 +153,21 @@ curl http://127.0.0.1:18080/healthz
 - `GET /api/records` → `{ "items": [{ "id", "type", "category", "kind", "title", "station", "meta", "amountCents", "kwh", "occurredAt", "badge?", "note?" }], "page": 1, "size": 20, "total": 136 }`
   - 查询参数：`page`（≥1，默认 1）、`size`（1~100，默认 20）、`month`（YYYY-MM，可选）、`category`（`charge` / `parking` / `maintenance` / `other`，可选）。
 
+### 11~12. 实时车况上报（deepal-lsp 模块 → 服务端）
+
+`deepal-lsp`（LSPosed 模块）从深蓝 App 的 MQTT(VDP) 里解出 `car_condition` 后 POST 过来，
+不需要客户端（Flutter）参与 —— 服务端把最新值写回 `vehicles`，所以 `GET /api/energy/overview`
+的 `vehicle.batteryPercent / rangeKm / updatedAt` 直接变成真实车况。
+
+- `POST /api/vehicle/condition`，请求头 `X-Deepal-Log-Key: <DEEPAL_INGEST_KEY>`
+- 请求体：`{ "soc": 80, "rangeKm": 360, "odometerKm": 5330.3, "carStatus": 2, "lat": 24.63, "lng": 118.03, "capturedAt": "2026-12-28 21:53:40", "raw": { …car_condition 原样 184 个字段… } }`
+  - `capturedAt` 是车上时间（北京时间 `YYYY-MM-DD HH:MM:SS`，也接受 RFC3339），缺省用服务端当前时间
+  - `raw` 原样存 `vehicle_conditions.raw_json`
+- 响应：`200` + 保存后的快照 `{ soc, rangeKm, odometerKm, carStatus, lat, lng, capturedAt, receivedAt }`
+- 去重：`(vehicle_id, captured_at)` 唯一，重复上报同一 `capturedAt` 只更新不新增
+- `vehicles.updated_at` 只会前进：旧快照不会把新数据盖回去
+- `GET /api/vehicle/condition` → 最近一次快照（没有则 404）
+
 ## 数据模型
 
 迁移脚本在 `internal/store/migrations/0001_init.sql`（MySQL，utf8mb4，`DATETIME` 一律存 UTC）：
@@ -164,6 +182,7 @@ curl http://127.0.0.1:18080/healthz
 | `driving_daily` | 每日里程与百公里电耗：今日里程/电耗、当月里程、平均电耗 |
 | `stats_snapshots` + `stats_daily_points` / `stats_splits` / `stats_charging_items` | 统计页 4 个周期的聚合快照 |
 | `notifications` | 未读提醒（未读数 = `read_at IS NULL` 的行数） |
+| `vehicle_conditions` | 实时车况快照（`soc` / `range_km` / `odometer_km` / `car_status` / `lat` / `lng` / `captured_at` / `raw_json`），由 `POST /api/vehicle/condition` 写入，`(vehicle_id, captured_at)` 唯一 |
 | `schema_migrations` | 迁移记录 |
 
 `records` 表同时保存客户端需要的展示字段（`title` / `meta` / `note` / `detail` / `badge`）：契约里这些是拼好的中文文案，

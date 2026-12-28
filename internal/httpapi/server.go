@@ -16,10 +16,11 @@ import (
 
 // Server 承载全部 HTTP 接口。
 type Server struct {
-	store  *store.Store
-	ocr    ocr.Recognizer
-	logger *slog.Logger
-	routes []route
+	store     *store.Store
+	ocr       ocr.Recognizer
+	logger    *slog.Logger
+	ingestKey string
+	routes    []route
 }
 
 type route struct {
@@ -29,8 +30,9 @@ type route struct {
 }
 
 // New 组装路由与中间件，返回可直接挂到 http.Server 的 Handler。
-func New(st *store.Store, recognizer ocr.Recognizer, logger *slog.Logger) http.Handler {
-	s := &Server{store: st, ocr: recognizer, logger: logger}
+// ingestKey 是 deepal-lsp 上报接口（POST /api/vehicle/condition）要求的共享密钥，空串表示不开放上报。
+func New(st *store.Store, recognizer ocr.Recognizer, logger *slog.Logger, ingestKey string) http.Handler {
+	s := &Server{store: st, ocr: recognizer, logger: logger, ingestKey: ingestKey}
 	s.routes = s.buildRoutes()
 
 	var handler http.Handler = s
@@ -53,6 +55,8 @@ func (s *Server) buildRoutes() []route {
 		{http.MethodGet, "/api/notifications", s.handleNotifications},
 		{http.MethodGet, "/api/vehicles", s.handleVehicles},
 		{http.MethodGet, "/api/records", s.handleListRecords},
+		{http.MethodPost, "/api/vehicle/condition", s.handleIngestCondition},
+		{http.MethodGet, "/api/vehicle/condition", s.handleLatestCondition},
 	}
 }
 

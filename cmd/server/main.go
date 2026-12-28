@@ -53,7 +53,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(store.New(db), ocr.DemoRecognizer{}, logger),
+		Handler:           httpapi.New(store.New(db), ocr.DemoRecognizer{}, logger, cfg.IngestKey),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

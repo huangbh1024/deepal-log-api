@@ -10,6 +10,7 @@ const (
 	codeInvalidRequest     = "invalid_request"
 	codeNotFound           = "not_found"
 	codeMethodNotAllowed   = "method_not_allowed"
+	codeUnauthorized       = "unauthorized"
 	codePayloadTooLarge    = "payload_too_large"
 	codeUnsupportedMedia   = "unsupported_media_type"
 	codeServiceUnavailable = "service_unavailable"

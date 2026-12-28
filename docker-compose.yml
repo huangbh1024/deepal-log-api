@@ -29,6 +29,7 @@ services:
       DEEPAL_ADDR: ":8080"
       DEEPAL_DSN: "root:${DEEPAL_MYSQL_ROOT_PASSWORD}@tcp(mysql:3306)/deepal_log?charset=utf8mb4"
       DEEPAL_AUTO_SEED: "true"
+      DEEPAL_INGEST_KEY: "${DEEPAL_INGEST_KEY:-}"
       DEEPAL_LOG_LEVEL: "info"
       TZ: Asia/Shanghai
     depends_on:

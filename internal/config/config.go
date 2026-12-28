@@ -24,6 +24,9 @@ type Config struct {
 	DSN string
 	// AutoSeed 控制启动时是否在空库里写入演示数据，对应环境变量 DEEPAL_AUTO_SEED。
 	AutoSeed bool
+	// IngestKey 是 deepal-lsp 上报车况接口的共享密钥（请求头 X-Deepal-Log-Key），
+	// 对应环境变量 DEEPAL_INGEST_KEY。为空时 POST /api/vehicle/condition 返回 503。
+	IngestKey string
 	// LogLevel 是日志级别，对应环境变量 DEEPAL_LOG_LEVEL。
 	LogLevel slog.Level
 	// ShutdownTimeout 是优雅停机的等待时间。
@@ -36,6 +39,7 @@ func Load() (Config, error) {
 		Addr:            getenv("DEEPAL_ADDR", defaultAddr),
 		DSN:             getenv("DEEPAL_DSN", defaultDSN),
 		AutoSeed:        true,
+		IngestKey:       getenv("DEEPAL_INGEST_KEY", ""),
 		LogLevel:        slog.LevelInfo,
 		ShutdownTimeout: 10 * time.Second,
 	}
