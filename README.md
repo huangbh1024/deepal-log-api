@@ -39,6 +39,7 @@ curl http://127.0.0.1:8080/healthz
 | `DEEPAL_DSN` | `root@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` | MySQL DSN；`parseTime`/`loc=UTC`/`multiStatements` 由程序统一设置，无需手写。本地 root 有口令时用环境变量覆盖，例如 `root:你的口令@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` |
 | `DEEPAL_AUTO_SEED` | `true` | 启动时是否在空库写入演示数据 |
 | `DEEPAL_INGEST_KEY` | 空 | deepal-lsp 上报车况接口（`POST /api/vehicle/condition`）的共享密钥，请求头 `X-Deepal-Log-Key` 要与之相等；留空 = 不开放上报（返回 503）。值要和 deepal-lsp 的 `Const.CONDITION_API_KEY` 一致 |
+| `DEEPAL_VDP_POLL_INTERVAL` | `10m` | 服务端**直连 VDP(MQTT) 轮询**实时车况的间隔（Go duration，如 `10m`）；`0` = 关闭轮询。只有库里已有凭据（`POST /api/vehicle/credentials`）时才会真的去连 |
 | `DEEPAL_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 
 ## Docker 部署
@@ -82,6 +83,7 @@ curl http://127.0.0.1:18080/healthz
 | 10 | `GET /api/records?page=&size=&month=&category=` | 「全部记录」分页 | 待确认项 · 提案实现 |
 | 11 | `POST /api/vehicle/condition` | deepal-lsp 上报实时车况（写 `vehicle_conditions` + 更新 `vehicles`） | 附加（模块 → 服务端） |
 | 12 | `GET /api/vehicle/condition` | 最近一次上报的车况快照 | 附加 |
+| 13 | `POST /api/vehicle/credentials` | 上传 VDP 直连凭据（`vcsToken` / `carId` / `tboxDeviceId` / `deviceId`） | 附加（模块 → 服务端） |
 | — | `GET /healthz` | 存活探针（会 ping 数据库） | 附加 |
 
 ### 通用约定
@@ -168,6 +170,21 @@ curl http://127.0.0.1:18080/healthz
 - `vehicles.updated_at` 只会前进：旧快照不会把新数据盖回去
 - `GET /api/vehicle/condition` → 最近一次快照（没有则 404）
 
+### 13. 服务端直连 VDP(MQTT) 轮询（深蓝 App 被杀时也能拿车况）
+
+`internal/vdp` 用 4 个凭据自己去连车厂 broker（就是 PC 探测脚本的 Go 版）：
+`getConnConf` → `getAuthTokenByUserId` → TLS MQTT 3.1.1 → `loginout` 拿 `secretKey`
+→ `events/down` + `properties/get/req`（AES-CBC + gzip）→ `properties/get/res` → 解 `car_condition` → 写 `vehicle_conditions`（`source='vdp'`）。
+
+- **凭据从哪来**：`deepal-lsp` 导出的 `creds.json` 直接 POST 过来即可（多余字段忽略）：
+  `curl -X POST http://<host>/api/vehicle/credentials -H "X-Deepal-Log-Key: <DEEPAL_INGEST_KEY>" -H "Content-Type: application/json" --data-binary @creds.json`
+  （只取 `vcsToken` / `carId` / `tboxDeviceId` / `deviceId`，存 `vehicle_credentials` 表）
+- **什么时候拉**：启动 5 秒后一次，之后每 `DEEPAL_VDP_POLL_INTERVAL`（默认 10 分钟）一次；`DEEPAL_VDP_POLL_INTERVAL=0` 关掉。
+- **让位**：如果最近一次车况是手机模块上报的（`source='lsp'`）且就在 2 个周期内，这一轮跳过 ——
+  **一个账号只允许一条 MQTT 连接**，服务端连上会顶掉手机深蓝 App 的连接（App 几秒后自己重连）。
+- ⚠️ `vcsToken` 会过期：过期后轮询日志会出现 `getConnConf 没返回 MQTT 连接信息（vcsToken 过期？）`，
+  重新在手机上登录深蓝 App，再 `POST /api/vehicle/credentials` 一次就行。
+
 ## 数据模型
 
 迁移脚本在 `internal/store/migrations/0001_init.sql`（MySQL，utf8mb4，`DATETIME` 一律存 UTC）：
@@ -183,6 +200,7 @@ curl http://127.0.0.1:18080/healthz
 | `stats_snapshots` + `stats_daily_points` / `stats_splits` / `stats_charging_items` | 统计页 4 个周期的聚合快照 |
 | `notifications` | 未读提醒（未读数 = `read_at IS NULL` 的行数） |
 | `vehicle_conditions` | 实时车况快照（`soc` / `range_km` / `odometer_km` / `car_status` / `lat` / `lng` / `captured_at` / `raw_json`），由 `POST /api/vehicle/condition` 写入，`(vehicle_id, captured_at)` 唯一 |
+| `vehicle_credentials` | 服务端直连 VDP(MQTT) 的 4 个凭据（`vcs_token` / `car_id` / `tbox_device_id` / `device_id`），`POST /api/vehicle/credentials` 写入 |
 | `schema_migrations` | 迁移记录 |
 
 `records` 表同时保存客户端需要的展示字段（`title` / `meta` / `note` / `detail` / `badge`）：契约里这些是拼好的中文文案，

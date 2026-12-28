@@ -16,6 +16,7 @@ func TestSaveVehicleConditionProjectsOntoVehicle(t *testing.T) {
 	input := model.IngestConditionInput{
 		Soc: 80, RangeKm: 360, OdometerKm: 5330.3, CarStatus: 2,
 		Lat: &lat, Lng: &lng, CapturedAt: capturedAt, RawJSON: `{"soc":80}`,
+		Source: model.ConditionSourceModule,
 	}
 	if message := input.Validate(); message != "" {
 		t.Fatalf("Validate: %s", message)
@@ -47,6 +48,9 @@ func TestSaveVehicleConditionProjectsOntoVehicle(t *testing.T) {
 	}
 	if latest.Soc != 80 || latest.OdometerKm != 5330.3 || latest.CarStatus != 2 {
 		t.Fatalf("latest = %+v", latest)
+	}
+	if latest.Source != model.ConditionSourceModule {
+		t.Fatalf("latest.Source = %q", latest.Source)
 	}
 	if latest.Lat == nil || *latest.Lat != lat || latest.Lng == nil || *latest.Lng != lng {
 		t.Fatalf("latest lat/lng = %v/%v", latest.Lat, latest.Lng)

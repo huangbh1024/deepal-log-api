@@ -14,6 +14,21 @@ import (
 // ingestKeyHeader 是 deepal-lsp 模块上报时带的共享密钥头，值与 DEEPAL_INGEST_KEY 一致。
 const ingestKeyHeader = "X-Deepal-Log-Key"
 
+// requireIngestKey 校验上报类接口的共享密钥；不通过时已经写好错误响应，调用方直接 return。
+func (s *Server) requireIngestKey(w http.ResponseWriter, r *http.Request) bool {
+	if s.ingestKey == "" {
+		writeError(w, http.StatusServiceUnavailable, codeServiceUnavailable,
+			"服务端未配置 DEEPAL_INGEST_KEY，暂不接收上报")
+		return false
+	}
+	provided := strings.TrimSpace(r.Header.Get(ingestKeyHeader))
+	if subtle.ConstantTimeCompare([]byte(provided), []byte(s.ingestKey)) != 1 {
+		writeError(w, http.StatusUnauthorized, codeUnauthorized, "上报密钥不正确")
+		return false
+	}
+	return true
+}
+
 // conditionPayload 是 POST /api/vehicle/condition 的请求体（见 deepal-lsp ConditionReporter）。
 type conditionPayload struct {
 	Soc        *float64        `json:"soc"`
@@ -28,14 +43,7 @@ type conditionPayload struct {
 
 // handleIngestCondition 处理 POST /api/vehicle/condition：接收模块上报的实时车况。
 func (s *Server) handleIngestCondition(w http.ResponseWriter, r *http.Request) {
-	if s.ingestKey == "" {
-		writeError(w, http.StatusServiceUnavailable, codeServiceUnavailable,
-			"服务端未配置 DEEPAL_INGEST_KEY，暂不接收上报")
-		return
-	}
-	provided := strings.TrimSpace(r.Header.Get(ingestKeyHeader))
-	if subtle.ConstantTimeCompare([]byte(provided), []byte(s.ingestKey)) != 1 {
-		writeError(w, http.StatusUnauthorized, codeUnauthorized, "上报密钥不正确")
+	if !s.requireIngestKey(w, r) {
 		return
 	}
 
@@ -75,6 +83,7 @@ func (s *Server) handleIngestCondition(w http.ResponseWriter, r *http.Request) {
 		Lng:        payload.Lng,
 		CapturedAt: capturedAt,
 		RawJSON:    string(payload.Raw),
+		Source:     model.ConditionSourceModule,
 	}
 	if message := input.Validate(); message != "" {
 		writeError(w, http.StatusBadRequest, codeInvalidRequest, message)

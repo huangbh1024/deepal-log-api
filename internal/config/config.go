@@ -27,6 +27,9 @@ type Config struct {
 	// IngestKey 是 deepal-lsp 上报车况接口的共享密钥（请求头 X-Deepal-Log-Key），
 	// 对应环境变量 DEEPAL_INGEST_KEY。为空时 POST /api/vehicle/condition 返回 503。
 	IngestKey string
+	// VDPPollInterval 是服务端直连 VDP(MQTT) 轮询实时车况的间隔，对应环境变量
+	// DEEPAL_VDP_POLL_INTERVAL（Go duration，如 10m）。0 = 关闭轮询。
+	VDPPollInterval time.Duration
 	// LogLevel 是日志级别，对应环境变量 DEEPAL_LOG_LEVEL。
 	LogLevel slog.Level
 	// ShutdownTimeout 是优雅停机的等待时间。
@@ -40,6 +43,7 @@ func Load() (Config, error) {
 		DSN:             getenv("DEEPAL_DSN", defaultDSN),
 		AutoSeed:        true,
 		IngestKey:       getenv("DEEPAL_INGEST_KEY", ""),
+		VDPPollInterval: 10 * time.Minute,
 		LogLevel:        slog.LevelInfo,
 		ShutdownTimeout: 10 * time.Second,
 	}
@@ -65,6 +69,14 @@ func Load() (Config, error) {
 		default:
 			return Config{}, fmt.Errorf("DEEPAL_LOG_LEVEL 不支持 %q（可选 debug/info/warn/error）", raw)
 		}
+	}
+
+	if raw := strings.TrimSpace(os.Getenv("DEEPAL_VDP_POLL_INTERVAL")); raw != "" {
+		parsedInterval, err := time.ParseDuration(raw)
+		if err != nil || parsedInterval < 0 {
+			return Config{}, fmt.Errorf("DEEPAL_VDP_POLL_INTERVAL 需要 Go duration（如 10m、0），当前 %q", raw)
+		}
+		cfg.VDPPollInterval = parsedInterval
 	}
 
 	if cfg.Addr == "" {

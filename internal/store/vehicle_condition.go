@@ -30,13 +30,13 @@ func (s *Store) SaveVehicleCondition(ctx context.Context, in model.IngestConditi
 
 	if _, err := s.db.ExecContext(ctx, `
 INSERT INTO vehicle_conditions
-	(vehicle_id, soc, range_km, odometer_km, car_status, lat, lng, captured_at, raw_json, created_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new
+	(vehicle_id, soc, range_km, odometer_km, car_status, lat, lng, captured_at, raw_json, source, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new
 ON DUPLICATE KEY UPDATE
 	soc = new.soc, range_km = new.range_km, odometer_km = new.odometer_km, car_status = new.car_status,
-	lat = new.lat, lng = new.lng, raw_json = new.raw_json`,
+	lat = new.lat, lng = new.lng, raw_json = new.raw_json, source = new.source`,
 		vehicle.ID, in.Soc, in.RangeKm, in.OdometerKm, in.CarStatus, lat, lng, capturedAt, in.RawJSON,
-		time.Now().UTC().Truncate(time.Second)); err != nil {
+		in.Source, time.Now().UTC().Truncate(time.Second)); err != nil {
 		return nil, fmt.Errorf("写入车况快照: %w", err)
 	}
 
@@ -59,6 +59,7 @@ WHERE id = ? AND updated_at <= ?`,
 		Lng:        in.Lng,
 		CapturedAt: capturedAt,
 		ReceivedAt: time.Now().UTC().Truncate(time.Second),
+		Source:     in.Source,
 	}, nil
 }
 
@@ -75,13 +76,13 @@ func (s *Store) LatestVehicleCondition(ctx context.Context) (*model.VehicleCondi
 		createdAt time.Time
 	)
 	err = s.db.QueryRowContext(ctx, `
-SELECT soc, range_km, odometer_km, car_status, lat, lng, captured_at, created_at
+SELECT soc, range_km, odometer_km, car_status, lat, lng, captured_at, created_at, source
 FROM vehicle_conditions
 WHERE vehicle_id = ?
 ORDER BY captured_at DESC, id DESC
 LIMIT 1`, vehicle.ID).Scan(
 		&condition.Soc, &condition.RangeKm, &condition.OdometerKm, &condition.CarStatus,
-		&lat, &lng, &condition.CapturedAt, &createdAt)
+		&lat, &lng, &condition.CapturedAt, &createdAt, &condition.Source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

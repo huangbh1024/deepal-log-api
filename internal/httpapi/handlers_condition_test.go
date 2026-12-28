@@ -93,3 +93,31 @@ func TestParseCapturedAt(t *testing.T) {
 		t.Fatal("非法格式应返回 false")
 	}
 }
+
+func TestSaveVehicleCredentialsRequiresKey(t *testing.T) {
+	handler := newTestHandlerWithKey("s3cret")
+	body := `{"vcsToken":"v","carId":"c","tboxDeviceId":"t","deviceId":"d"}`
+
+	request := httptest.NewRequest(http.MethodPost, "/api/vehicle/credentials", strings.NewReader(body))
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusUnauthorized {
+		t.Fatalf("没带 key: status = %d, want 401", recorder.Code)
+	}
+}
+
+func TestSaveVehicleCredentialsValidatesFields(t *testing.T) {
+	handler := newTestHandlerWithKey("s3cret")
+	request := httptest.NewRequest(http.MethodPost, "/api/vehicle/credentials",
+		strings.NewReader(`{"vcsToken":"v","carId":"","tboxDeviceId":"t","deviceId":"d"}`))
+	request.Header.Set(ingestKeyHeader, "s3cret")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", recorder.Code)
+	}
+	var errBody errorBody
+	if err := json.Unmarshal(recorder.Body.Bytes(), &errBody); err != nil || errBody.Code != codeInvalidRequest {
+		t.Fatalf("unexpected error body: %s", recorder.Body.String())
+	}
+}

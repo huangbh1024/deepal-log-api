@@ -2,6 +2,14 @@ package model
 
 import "time"
 
+// 车况快照的来源（VehicleCondition.Source）。
+const (
+	// ConditionSourceModule 是手机上的 deepal-lsp 模块上报（POST /api/vehicle/condition）。
+	ConditionSourceModule = "lsp"
+	// ConditionSourceVDP 是服务端直连 VDP(MQTT) 轮询（internal/vdp）。
+	ConditionSourceVDP = "vdp"
+)
+
 // VehicleCondition 是一次实时车况快照，字段取自 VDP 的 car_condition 服务。
 type VehicleCondition struct {
 	Soc        float64   `json:"soc"`
@@ -12,6 +20,8 @@ type VehicleCondition struct {
 	Lng        *float64  `json:"lng,omitempty"`
 	CapturedAt time.Time `json:"capturedAt"`
 	ReceivedAt time.Time `json:"receivedAt"`
+	// Source 是这条快照哪来的：lsp = 手机上的 deepal-lsp 模块上报；vdp = 服务端直连 MQTT 轮询。
+	Source string `json:"source,omitempty"`
 }
 
 // IngestConditionInput 是 POST /api/vehicle/condition 的入参（deepal-lsp 模块上报）。
@@ -24,6 +34,8 @@ type IngestConditionInput struct {
 	Lng        *float64
 	CapturedAt time.Time
 	RawJSON    string
+	// Source 见 VehicleCondition.Source（"lsp" / "vdp"）。
+	Source string
 }
 
 // Validate 返回空串表示通过，否则返回可直接展示的中文提示。

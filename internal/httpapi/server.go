@@ -57,6 +57,7 @@ func (s *Server) buildRoutes() []route {
 		{http.MethodGet, "/api/records", s.handleListRecords},
 		{http.MethodPost, "/api/vehicle/condition", s.handleIngestCondition},
 		{http.MethodGet, "/api/vehicle/condition", s.handleLatestCondition},
+		{http.MethodPost, "/api/vehicle/credentials", s.handleSaveVehicleCredentials},
 	}
 }
 
