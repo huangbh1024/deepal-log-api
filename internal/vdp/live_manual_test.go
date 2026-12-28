@@ -32,6 +32,8 @@ func TestLivePollOnce(t *testing.T) {
 	t.Logf("soc=%.1f rangeKm=%.1f odometerKm=%.1f carStatus=%d capturedAt=%s cost=%s",
 		input.Soc, input.RangeKm, input.OdometerKm, input.CarStatus,
 		input.CapturedAt.Format(time.RFC3339), time.Since(started).Round(time.Millisecond))
+	t.Logf("tirePressureBar=%.2f maintenanceDaysLeft=%d maintenanceKmLeft=%d",
+		input.TirePressureBar, input.MaintenanceDaysLeft, input.MaintenanceKmLeft)
 	if input.Soc <= 0 {
 		t.Fatalf("soc = %v", input.Soc)
 	}
