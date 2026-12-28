@@ -8,6 +8,43 @@ import (
 	"github.com/huangbh1024/deepal-log-api/internal/model"
 )
 
+func TestSaveVehicleConditionRefreshesReceivedAt(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	// 同一条快照（captured_at 相同）会被手机上报和服务端轮询反复写；received_at 必须跟着刷新，
+	// 否则 VDP Poller 的「手机最近刚上报过就让位」会一直算成很久以前。
+	capturedAt := time.Now().UTC().Truncate(time.Second).Add(-2 * time.Hour)
+	input := model.IngestConditionInput{
+		Soc: 80, RangeKm: 360, OdometerKm: 5330.3, CarStatus: 2,
+		CapturedAt: capturedAt, RawJSON: `{"soc":80}`, Source: model.ConditionSourceModule,
+	}
+	first, err := st.SaveVehicleCondition(ctx, input)
+	if err != nil {
+		t.Fatalf("SaveVehicleCondition: %v", err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+
+	again := input
+	again.Source = model.ConditionSourceVDP
+	if _, err := st.SaveVehicleCondition(ctx, again); err != nil {
+		t.Fatalf("SaveVehicleCondition(again): %v", err)
+	}
+
+	latest, err := st.LatestVehicleCondition(ctx)
+	if err != nil {
+		t.Fatalf("LatestVehicleCondition: %v", err)
+	}
+	if latest.Source != model.ConditionSourceVDP {
+		t.Fatalf("latest.Source = %q, want %q", latest.Source, model.ConditionSourceVDP)
+	}
+	if !latest.ReceivedAt.After(first.ReceivedAt) {
+		t.Fatalf("receivedAt 没刷新：first=%s latest=%s", first.ReceivedAt, latest.ReceivedAt)
+	}
+	if !latest.CapturedAt.Equal(capturedAt) {
+		t.Fatalf("capturedAt = %s, want %s", latest.CapturedAt, capturedAt)
+	}
+}
+
 func TestSaveVehicleConditionProjectsOntoVehicle(t *testing.T) {
 	st := newTestStore(t)
 	ctx := context.Background()

@@ -180,7 +180,7 @@ curl http://127.0.0.1:18080/healthz
   `curl -X POST http://<host>/api/vehicle/credentials -H "X-Deepal-Log-Key: <DEEPAL_INGEST_KEY>" -H "Content-Type: application/json" --data-binary @creds.json`
   （只取 `vcsToken` / `carId` / `tboxDeviceId` / `deviceId`，存 `vehicle_credentials` 表）
 - **什么时候拉**：启动 5 秒后一次，之后每 `DEEPAL_VDP_POLL_INTERVAL`（默认 10 分钟）一次；`DEEPAL_VDP_POLL_INTERVAL=0` 关掉。
-- **让位**：如果最近一次车况是手机模块上报的（`source='lsp'`）且就在 2 个周期内，这一轮跳过 ——
+- **让位**：看最新一行车况的 `source` 和 `received_at`（该行**最后一次**被写入的时间，重复写同一个 `captured_at` 也会刷新）：`source='lsp'` 且 `received_at` 在 2 个周期内 → 这一轮跳过 ——
   **一个账号只允许一条 MQTT 连接**，服务端连上会顶掉手机深蓝 App 的连接（App 几秒后自己重连）。
 - ⚠️ `vcsToken` 会过期：过期后轮询日志会出现 `getConnConf 没返回 MQTT 连接信息（vcsToken 过期？）`，
   重新在手机上登录深蓝 App，再 `POST /api/vehicle/credentials` 一次就行。
@@ -199,7 +199,7 @@ curl http://127.0.0.1:18080/healthz
 | `driving_daily` | 每日里程与百公里电耗：今日里程/电耗、当月里程、平均电耗 |
 | `stats_snapshots` + `stats_daily_points` / `stats_splits` / `stats_charging_items` | 统计页 4 个周期的聚合快照 |
 | `notifications` | 未读提醒（未读数 = `read_at IS NULL` 的行数） |
-| `vehicle_conditions` | 实时车况快照（`soc` / `range_km` / `odometer_km` / `car_status` / `lat` / `lng` / `captured_at` / `raw_json`），由 `POST /api/vehicle/condition` 写入，`(vehicle_id, captured_at)` 唯一 |
+| `vehicle_conditions` | 实时车况快照（`soc` / `range_km` / `odometer_km` / `car_status` / `lat` / `lng` / `captured_at` / `raw_json` / `source`（`lsp` 或 `vdp`） / `received_at`（最后一次写入时间）），由 `POST /api/vehicle/condition` 写入，`(vehicle_id, captured_at)` 唯一 |
 | `vehicle_credentials` | 服务端直连 VDP(MQTT) 的 4 个凭据（`vcs_token` / `car_id` / `tbox_device_id` / `device_id`），`POST /api/vehicle/credentials` 写入 |
 | `schema_migrations` | 迁移记录 |
 
