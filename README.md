@@ -170,6 +170,26 @@ curl http://127.0.0.1:18080/healthz
 - `vehicles.updated_at` 只会前进：旧快照不会把新数据盖回去
 - `GET /api/vehicle/condition` → 最近一次快照（没有则 404）
 
+**App 要展示、而 `car_condition` 里也有的字段**（服务端从 `raw` 里抠，lsp 上报和 vdp 轮询两条入口都会填）：
+
+| App（`/api/energy/overview`） | `car_condition` 字段 | 落库（`vehicles` / `vehicle_conditions`） |
+| --- | --- | --- |
+| `vehicle.batteryPercent` | `soc` | `battery_percent` |
+| `vehicle.rangeKm` | `remainedPowerMile` | `range_km` |
+| `vehicle.updatedAt` | `latestDate` | `updated_at` |
+| `quickMetrics.tirePressureBar` | `lfTyrePressure` / `rfTyrePressure` / `lrTyrePressure` / `rrTyrePressure` 的平均，kPa → bar（两位小数） | `tire_pressure_bar`（两表都有） |
+| `vehicle.maintenanceDaysLeft` | `leaveMaintainDay` | `maintenance_days_left`（两表都有） |
+| `vehicle.maintenanceKmLeft` | `maintainMileageRemaind` | `maintenance_km_left`（两表都有） |
+| `quickMetrics.nextMaintenanceKm` | `maintainMileageRemaind` | `next_maintenance_km`（`vehicles`） |
+| `profile.owner.totalKm` | `totalOdometer` | `odometer_km` |
+
+- 车机没给（缺字段或值为 0）的胎压 / 保养字段**不覆盖** `vehicles` 里的旧值（`IF(? > 0, ?, col)`），
+  `vehicle_conditions` 里照实记 0。⚠️ 实测这台车的 `leaveMaintainDay` / `maintainMileageRemaind` 一直是 0，
+  所以 overview 上的保养数字仍是种子值，等车机给了非 0 值会自动写进来。
+- `car_condition` 里没有的 App 字段不接：`online`、`modeLabel`、`location` 文本（只有 `lat`/`lng`）、
+  `todayDistanceKm`、`todayConsumptionKwhPer100Km` / `averageConsumptionKwhPer100Km`、`chargesThisMonth`。
+- `GET /api/vehicle/condition` 的响应包含 `tirePressureBar` / `maintenanceDaysLeft` / `maintenanceKmLeft`。
+
 ### 13. 服务端直连 VDP(MQTT) 轮询（深蓝 App 被杀时也能拿车况）
 
 `internal/vdp` 用 4 个凭据自己去连车厂 broker（就是 PC 探测脚本的 Go 版）：
