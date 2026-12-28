@@ -85,6 +85,8 @@ func (s *Server) handleIngestCondition(w http.ResponseWriter, r *http.Request) {
 		RawJSON:    string(payload.Raw),
 		Source:     model.ConditionSourceModule,
 	}
+	// 顺带从 car_condition 原文里抠出 App 要展示的胎压 / 保养字段。
+	input.FillDerived()
 	if message := input.Validate(); message != "" {
 		writeError(w, http.StatusBadRequest, codeInvalidRequest, message)
 		return

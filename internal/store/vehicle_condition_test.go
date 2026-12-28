@@ -8,6 +8,64 @@ import (
 	"github.com/huangbh1024/deepal-log-api/internal/model"
 )
 
+func TestSaveVehicleConditionProjectsAppFields(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	capturedAt := time.Now().UTC().Truncate(time.Second)
+	input := model.IngestConditionInput{
+		Soc: 80, RangeKm: 360, OdometerKm: 5330.3, CarStatus: 2,
+		TirePressureBar: 2.71, MaintenanceDaysLeft: 12, MaintenanceKmLeft: 3400,
+		CapturedAt: capturedAt, RawJSON: `{"soc":80}`, Source: model.ConditionSourceVDP,
+	}
+	saved, err := st.SaveVehicleCondition(ctx, input)
+	if err != nil {
+		t.Fatalf("SaveVehicleCondition: %v", err)
+	}
+	if saved.TirePressureBar != 2.71 || saved.MaintenanceDaysLeft != 12 || saved.MaintenanceKmLeft != 3400 {
+		t.Fatalf("saved 少了 App 字段: %+v", saved)
+	}
+
+	// App 的 /api/energy/overview：胎压走 quickMetrics.tirePressureBar，保养走 vehicle.* / nextMaintenanceKm。
+	overview, err := st.EnergyOverview(ctx)
+	if err != nil {
+		t.Fatalf("EnergyOverview: %v", err)
+	}
+	if overview.QuickMetrics.TirePressureBar != 2.71 {
+		t.Fatalf("quickMetrics.tirePressureBar = %v, want 2.71", overview.QuickMetrics.TirePressureBar)
+	}
+	if overview.Vehicle.MaintenanceDaysLeft != 12 || overview.Vehicle.MaintenanceKmLeft != 3400 {
+		t.Fatalf("vehicle 保养 = %d 天 / %d km, want 12 / 3400",
+			overview.Vehicle.MaintenanceDaysLeft, overview.Vehicle.MaintenanceKmLeft)
+	}
+	if overview.QuickMetrics.NextMaintenanceKm != 3400 {
+		t.Fatalf("quickMetrics.nextMaintenanceKm = %d, want 3400", overview.QuickMetrics.NextMaintenanceKm)
+	}
+
+	latest, err := st.LatestVehicleCondition(ctx)
+	if err != nil {
+		t.Fatalf("LatestVehicleCondition: %v", err)
+	}
+	if latest.TirePressureBar != 2.71 || latest.MaintenanceDaysLeft != 12 || latest.MaintenanceKmLeft != 3400 {
+		t.Fatalf("latest 少了 App 字段: %+v", latest)
+	}
+
+	// 车机没给（值为 0）时不覆盖库里的旧值。
+	second := input
+	second.CapturedAt = capturedAt.Add(time.Minute)
+	second.TirePressureBar, second.MaintenanceDaysLeft, second.MaintenanceKmLeft = 0, 0, 0
+	if _, err := st.SaveVehicleCondition(ctx, second); err != nil {
+		t.Fatalf("SaveVehicleCondition(second): %v", err)
+	}
+	overview, err = st.EnergyOverview(ctx)
+	if err != nil {
+		t.Fatalf("EnergyOverview: %v", err)
+	}
+	if overview.QuickMetrics.TirePressureBar != 2.71 || overview.Vehicle.MaintenanceDaysLeft != 12 ||
+		overview.Vehicle.MaintenanceKmLeft != 3400 || overview.QuickMetrics.NextMaintenanceKm != 3400 {
+		t.Fatalf("0 值把旧值冲掉了: %+v / %+v", overview.Vehicle, overview.QuickMetrics)
+	}
+}
+
 func TestSaveVehicleConditionRefreshesReceivedAt(t *testing.T) {
 	st := newTestStore(t)
 	ctx := context.Background()

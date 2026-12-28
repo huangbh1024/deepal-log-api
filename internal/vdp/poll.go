@@ -230,6 +230,8 @@ func buildConditionInput(params map[string]json.RawMessage) (*model.IngestCondit
 		Source:     model.ConditionSourceVDP,
 		RawJSON:    rawParamsJSON(params),
 	}
+	// 顺带从 car_condition 里抠出 App 要展示的胎压 / 保养字段。
+	input.FillDerived()
 	if lat, ok := numberParam(params, "lat"); ok && lat != 0 {
 		input.Lat = &lat
 	}
