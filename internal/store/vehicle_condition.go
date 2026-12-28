@@ -30,12 +30,13 @@ func (s *Store) SaveVehicleCondition(ctx context.Context, in model.IngestConditi
 
 	if _, err := s.db.ExecContext(ctx, `
 INSERT INTO vehicle_conditions
-	(vehicle_id, soc, range_km, odometer_km, car_status, lat, lng, captured_at, raw_json)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) AS new
+	(vehicle_id, soc, range_km, odometer_km, car_status, lat, lng, captured_at, raw_json, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS new
 ON DUPLICATE KEY UPDATE
 	soc = new.soc, range_km = new.range_km, odometer_km = new.odometer_km, car_status = new.car_status,
 	lat = new.lat, lng = new.lng, raw_json = new.raw_json`,
-		vehicle.ID, in.Soc, in.RangeKm, in.OdometerKm, in.CarStatus, lat, lng, capturedAt, in.RawJSON); err != nil {
+		vehicle.ID, in.Soc, in.RangeKm, in.OdometerKm, in.CarStatus, lat, lng, capturedAt, in.RawJSON,
+		time.Now().UTC().Truncate(time.Second)); err != nil {
 		return nil, fmt.Errorf("写入车况快照: %w", err)
 	}
 
