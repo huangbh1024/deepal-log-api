@@ -38,9 +38,7 @@ curl http://127.0.0.1:8080/healthz
 | `DEEPAL_ADDR` | `:8080` | HTTP 监听地址 |
 | `DEEPAL_DSN` | `root@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` | MySQL DSN；`parseTime`/`loc=UTC`/`multiStatements` 由程序统一设置，无需手写。本地 root 有口令时用环境变量覆盖，例如 `root:你的口令@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` |
 | `DEEPAL_AUTO_SEED` | `true` | 启动时是否在空库写入演示数据 |
-| `DEEPAL_INGEST_KEY` | 空 | deepal-lsp 上报车况接口（`POST /api/vehicle/condition`）的共享密钥，请求头 `X-Deepal-Log-Key` 要与之相等；留空 = 不开放上报（返回 503）。值要和 deepal-lsp 的 `Const.CONDITION_API_KEY` 一致 |
-| `DEEPAL_AMAP_KEY` | 空 | 高德 Web 服务 key；车况快照带经纬度时异步逆地理编码并更新 `vehicles.location`（如「厦门市湖里区」）；留空 = 关闭 |
-| `DEEPAL_VDP_POLL_INTERVAL` | `10m` | 服务端**直连 VDP(MQTT) 轮询**实时车况的间隔（Go duration，如 `10m`）；`0` = 关闭轮询。只有库里已有凭据（`POST /api/vehicle/credentials`）时才会真的去连 |
+| `DEEPAL_AMAP_KEY` | 空 | 高德 Web 服务 key（逆地理编码）。⚠️ 小组件路线拿不到经纬度，目前配置了也不会触发（见第 14 节） |
 | `DEEPAL_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 
 ## Docker 部署
@@ -82,9 +80,10 @@ curl http://127.0.0.1:18080/healthz
 | 8 | `GET /api/notifications` | 顶栏未读铃铛 | 待确认项 · 提案实现 |
 | 9 | `GET /api/vehicles` | 首页「切换车辆」 | 待确认项 · 提案实现 |
 | 10 | `GET /api/records?page=&size=&month=&category=` | 「全部记录」分页 | 待确认项 · 提案实现 |
-| 11 | `POST /api/vehicle/condition` | deepal-lsp 上报实时车况（写 `vehicle_conditions` + 更新 `vehicles`） | 附加（模块 → 服务端） |
-| 12 | `GET /api/vehicle/condition` | 最近一次上报的车况快照 | 附加 |
-| 13 | `POST /api/vehicle/credentials` | 上传 VDP 直连凭据（`vcsToken` / `carId` / `tboxDeviceId` / `deviceId`） | 附加（模块 → 服务端） |
+| 11 | `GET /api/widget-packs` | 可下载的小组件适配包列表 | 附加 |
+| 12 | `GET /api/widget-packs/{id}` | 下载指定适配包（`deepal`） | 附加 |
+| 13 | `POST /api/vehicle/widget-reading` | App 上报小组件读数（写 `vehicle_widget_readings` + 更新 `vehicles`） | 附加（App → 服务端） |
+| 14 | `GET /api/vehicle/widget-reading` | 最近一次小组件读数 | 附加 |
 | — | `GET /healthz` | 存活探针（会 ping 数据库） | 附加 |
 
 ### 通用约定
@@ -156,66 +155,59 @@ curl http://127.0.0.1:18080/healthz
 - `GET /api/records` → `{ "items": [{ "id", "type", "category", "kind", "title", "station", "meta", "amountCents", "kwh", "occurredAt", "badge?", "note?" }], "page": 1, "size": 20, "total": 136 }`
   - 查询参数：`page`（≥1，默认 1）、`size`（1~100，默认 20）、`month`（YYYY-MM，可选）、`category`（`charge` / `parking` / `maintenance` / `other`，可选）。
 
-### 11~12. 实时车况上报（deepal-lsp 模块 → 服务端）
+### 11~12. 小组件适配包（服务端下发配置 → App 下载）
 
-`deepal-lsp`（LSPosed 模块）从深蓝 App 的 MQTT(VDP) 里解出 `car_condition` 后 POST 过来，
-不需要客户端（Flutter）参与 —— 服务端把最新值写回 `vehicles`，所以 `GET /api/energy/overview`
-的 `vehicle.batteryPercent / rangeKm / updatedAt` 直接变成真实车况。
+数据来源从「LSPosed 模块 / 服务端直连 VDP」换成了**手机 App 内的 AppWidgetHost 读深蓝官方桌面小组件**
+（思路同 pocket-car-control 的 brand pack）。服务端只负责下发「去哪读、读哪个 View id」的配置：
+官方 App 改版时更新 `internal/widgetpack/deepal.json` 即可，客户端不用发版。
 
-- `POST /api/vehicle/condition`，请求头 `X-Deepal-Log-Key: <DEEPAL_INGEST_KEY>`
-- 请求体：`{ "soc": 80, "rangeKm": 360, "odometerKm": 5330.3, "carStatus": 2, "lat": 24.63, "lng": 118.03, "capturedAt": "2026-12-28 21:53:40", "raw": { …car_condition 原样 184 个字段… } }`
-  - `capturedAt` 是车上时间（北京时间 `YYYY-MM-DD HH:MM:SS`，也接受 RFC3339），缺省用服务端当前时间
-  - `raw` 原样存 `vehicle_conditions.raw_json`
-- 响应：`200` + 保存后的快照 `{ soc, rangeKm, odometerKm, carStatus, lat, lng, capturedAt, receivedAt }`
-- 去重：`(vehicle_id, captured_at)` 唯一，重复上报同一 `capturedAt` 只更新不新增
-- `vehicles.updated_at` 只会前进：旧快照不会把新数据盖回去
-- `GET /api/vehicle/condition` → 最近一次快照（没有则 404）
+- `GET /api/widget-packs` → `{ "packs": [{ "id": "deepal", "name": "深蓝汽车", "version": 1, "packageName": "deepal.com.cn.app" }] }`
+- `GET /api/widget-packs/deepal` → 原始适配包 JSON（`Cache-Control: no-cache`）：
+  - `schema` / `id` / `name` / `version` / `packageName`
+  - `providers[]`：`role`（`vehicle` / `dailyReport`）、`provider`（小组件类名）、`fields`（字段名 → View id）、
+    `guards`（`blockIfVisible` 出现则视为未登录/无权限丢弃，`loadingIfVisible` 出现则视为加载中丢弃）、
+    `refresh`（刷新时可点击的 View id，按顺序取第一个可见的）
+  - 适配包里只有**字段映射**，真正的取值、可见性判断在客户端按映射完成
 
-**App 要展示、而 `car_condition` 里也有的字段**（服务端从 `raw` 里抠，lsp 上报和 vdp 轮询两条入口都会填）：
+### 13~14. 小组件读数上报（App → 服务端）
 
-| App（`/api/energy/overview`） | `car_condition` 字段 | 落库（`vehicles` / `vehicle_conditions`） |
-| --- | --- | --- |
-| `vehicle.batteryPercent` | `soc` | `battery_percent` |
-| `vehicle.rangeKm` | `remainedPowerMile` | `range_km` |
-| `vehicle.updatedAt` | `latestDate` | `updated_at` |
-| `quickMetrics.tirePressureBar` | `lfTyrePressure` / `rfTyrePressure` / `lrTyrePressure` / `rrTyrePressure` 的平均，kPa → bar（两位小数） | `tire_pressure_bar`（两表都有） |
-| `vehicle.maintenanceDaysLeft` | `leaveMaintainDay` | `maintenance_days_left`（两表都有） |
-| `vehicle.maintenanceKmLeft` | `maintainMileageRemaind` | `maintenance_km_left`（两表都有） |
-| `quickMetrics.nextMaintenanceKm` | `maintainMileageRemaind` | `next_maintenance_km`（`vehicles`） |
-| `profile.owner.totalKm` | `totalOdometer` | `odometer_km` |
+App 内用 `AppWidgetHost` 绑定深蓝官方小组件（`CarAppWidgetMedium` / `CarReportDataWidget`），
+按适配包读出数值后 POST 过来；服务端写回 `vehicles`，所以 `GET /api/energy/overview` 的
+`vehicle.batteryPercent / rangeKm / updatedAt` 直接变成真实车况（与之前 LSP 路线一致）。
 
-- 车机没给（缺字段或值为 0）的胎压 / 保养字段**不覆盖** `vehicles` 里的旧值（`IF(? > 0, ?, col)`），
-  `vehicle_conditions` 里照实记 0。⚠️ 实测这台车的 `leaveMaintainDay` / `maintainMileageRemaind` 一直是 0，
-  所以 overview 上的保养数字仍是种子值，等车机给了非 0 值会自动写进来。
-- `car_condition` 里没有的 App 字段不接：`online`、`modeLabel`、`location` 文本（只有 `lat`/`lng`）、
-  `todayDistanceKm`、`todayConsumptionKwhPer100Km` / `averageConsumptionKwhPer100Km`、`chargesThisMonth`。
-- `GET /api/vehicle/condition` 的响应包含 `tirePressureBar` / `maintenanceDaysLeft` / `maintenanceKmLeft`。
+- `POST /api/vehicle/widget-reading`
+- 请求体：
+  `{ "batteryPercent": 76, "rangeKm": 343, "statusText": "站岗中", "yesterdayKm": 5.6, "yesterdayKwhPer100Km": 14.8, "capturedAt": "2026-12-29T22:16:00+08:00" }`
+  - `batteryPercent` 必填（0~100）；`rangeKm` ≥ 0；`capturedAt` 为 RFC3339，缺省用服务端当前时间
+  - `yesterday*` 可空（对应小组件里显示 `--` 的情况）
+- 响应：`200` + 保存后的读数 `{ batteryPercent, rangeKm, statusText, yesterdayKm, yesterdayKwhPer100Km, yesterdayFuelLPer100Km, capturedAt, receivedAt }`
+- `vehicles.updated_at` 只会前进：旧读数不会把新数据盖回去
+- `GET /api/vehicle/widget-reading` → 最近一条读数（没有则 `404`）
 
-### 13. 服务端直连 VDP(MQTT) 轮询（深蓝 App 被杀时也能拿车况）
+**小组件能提供的字段（也就是 App 能拿到的全部）**：
 
-`internal/vdp` 用 4 个凭据自己去连车厂 broker（就是 PC 探测脚本的 Go 版）：
-`getConnConf` → `getAuthTokenByUserId` → TLS MQTT 3.1.1 → `loginout` 拿 `secretKey`
-→ `events/down` + `properties/get/req`（AES-CBC + gzip）→ `properties/get/res` → 解 `car_condition` → 写 `vehicle_conditions`（`source='vdp'`）。
+| App（`/api/energy/overview`） | 小组件 View |
+| --- | --- |
+| `vehicle.batteryPercent` | `CarAppWidgetMedium` 的 `tvWidgetPowerPercent` |
+| `vehicle.rangeKm` | `CarAppWidgetMedium` 的 `tvWidgetPowerMileage` |
+| `vehicle.updatedAt` | `CarAppWidgetMedium` 的 `tvWidgetTime`（HH:mm） |
+| —（状态文案） | `tvMainInfo`（如「站岗中」） |
+| —（昨日） | `CarReportDataWidget` 的 `car_report_day_total_kilo` / `car_report_day_ava_power` / `car_report_day_ava_oil` |
 
-- **凭据从哪来**：`deepal-lsp` 导出的 `creds.json` 直接 POST 过来即可（多余字段忽略）：
-  `curl -X POST http://<host>/api/vehicle/credentials -H "X-Deepal-Log-Key: <DEEPAL_INGEST_KEY>" -H "Content-Type: application/json" --data-binary @creds.json`
-  （只取 `vcsToken` / `carId` / `tboxDeviceId` / `deviceId`，存 `vehicle_credentials` 表）
-- **什么时候拉**：启动 5 秒后一次，之后每 `DEEPAL_VDP_POLL_INTERVAL`（默认 10 分钟）一次；`DEEPAL_VDP_POLL_INTERVAL=0` 关掉。
-- **让位**：看最新一行车况的 `source` 和 `received_at`（该行**最后一次**被写入的时间，重复写同一个 `captured_at` 也会刷新）：`source='lsp'` 且 `received_at` 在 2 个周期内 → 这一轮跳过 ——
-  **一个账号只允许一条 MQTT 连接**，服务端连上会顶掉手机深蓝 App 的连接（App 几秒后自己重连）。
-- ⚠️ `vcsToken` 会过期：过期后轮询日志会出现 `getConnConf 没返回 MQTT 连接信息（vcsToken 过期？）`，
-  重新在手机上登录深蓝 App，再 `POST /api/vehicle/credentials` 一次就行。
+胎压、保养、总里程、位置等字段小组件里没有，已随 LSP / VDP 路线一并下线。
 
-### 14. 车辆位置逆地理编码（高德，可选）
+### 14. 车辆位置逆地理编码（高德，可选 · 当前无触发来源）
 
-在高德开放平台创建应用并添加「Web服务」类型的 Key 后，把 Key 配到 `DEEPAL_AMAP_KEY`；
-服务端在带 `lat` / `lng` 的车况快照成为最新快照后，异步调用高德 Web 服务逆地理编码，
-把 `vehicles.location` 更新为「城市 + 区县」（如「厦门市湖里区」），
+`internal/geo` 保留：`Store.SetLocationHook` 挂上之后，任何带 `lat` / `lng` 的车况写入都会异步调用
+高德 Web 服务逆地理编码，把 `vehicles.location` 更新为「城市 + 区县」（如「厦门市湖里区」），
 `GET /api/energy/overview` 的 `vehicle.location` 随即反映新位置。
 
-- 只在快照真正更新 `vehicles` 时触发：旧快照、重复快照不会把位置回退；服务启动时会用库里最新快照补拉一次。
+- ⚠️ 车况数据源换成小组件后拿不到经纬度（`vehicle_conditions` 已下线），`SetLocationHook` 目前**没有调用方**：
+  配了 `DEEPAL_AMAP_KEY` 也不会更新位置，`vehicles.location` 仍是种子值。
 - 同一约 1km 网格（0.01°）24 小时内只请求一次高德；逆地理编码失败不影响车况入库，只记日志。
-- `DEEPAL_AMAP_KEY` 留空则完全关闭。高德使用 GCJ-02 坐标系，若车端坐标不是 GCJ-02，需要先确认或转换。
+- `DEEPAL_AMAP_KEY` 留空则完全关闭。高德使用 GCJ-02 坐标系，若坐标不是 GCJ-02 需要先确认或转换。
+- 以后有坐标来源时：`st.SetLocationHook(locator.Enqueue)`（写入时自动触发）或直接
+  `st.UpdateVehicleLocation(ctx, display)`（手动写 `vehicles.location`）都能接上。
 
 ## 数据模型
 
@@ -231,8 +223,7 @@ curl http://127.0.0.1:18080/healthz
 | `driving_daily` | 每日里程与百公里电耗：今日里程/电耗、当月里程、平均电耗 |
 | `stats_snapshots` + `stats_daily_points` / `stats_splits` / `stats_charging_items` | 统计页 4 个周期的聚合快照 |
 | `notifications` | 未读提醒（未读数 = `read_at IS NULL` 的行数） |
-| `vehicle_conditions` | 实时车况快照（`soc` / `range_km` / `odometer_km` / `car_status` / `lat` / `lng` / `captured_at` / `raw_json` / `source`（`lsp` 或 `vdp`） / `received_at`（最后一次写入时间）），由 `POST /api/vehicle/condition` 写入，`(vehicle_id, captured_at)` 唯一 |
-| `vehicle_credentials` | 服务端直连 VDP(MQTT) 的 4 个凭据（`vcs_token` / `car_id` / `tbox_device_id` / `device_id`），`POST /api/vehicle/credentials` 写入 |
+| `vehicle_widget_readings` | 小组件读数（`battery_percent` / `range_km` / `status_text` / `yesterday_km` / `yesterday_kwh_per_100km` / `yesterday_fuel_l_per_100km` / `captured_at` / `received_at`），由 `POST /api/vehicle/widget-reading` 写入 |
 | `schema_migrations` | 迁移记录 |
 
 `records` 表同时保存客户端需要的展示字段（`title` / `meta` / `note` / `detail` / `badge`）：契约里这些是拼好的中文文案，
@@ -270,6 +261,7 @@ internal/store/       MySQL 访问：连接/迁移/种子 + 各接口的聚合�
 internal/model/       与契约一一对应的 JSON 结构、枚举 code、入参校验
 internal/format/      金额/电量/时间等展示文案格式化
 internal/ocr/         Recognizer 接口 + DemoRecognizer（mock 示例票据）
+internal/widgetpack/  小组件适配包（deepal.json 内嵌 + 列表/下载）
 internal/store/migrations/  SQL 迁移
 scripts/, my.ini, mise.toml  本地 MySQL 启动脚本与配置
 ```

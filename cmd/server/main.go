@@ -16,7 +16,6 @@ import (
 	"github.com/huangbh1024/deepal-log-api/internal/httpapi"
 	"github.com/huangbh1024/deepal-log-api/internal/ocr"
 	"github.com/huangbh1024/deepal-log-api/internal/store"
-	"github.com/huangbh1024/deepal-log-api/internal/vdp"
 )
 
 func main() {
@@ -58,23 +57,16 @@ func run() error {
 		locator := geo.NewLocator(st, geo.NewAmapGeocoder(cfg.AmapKey), logger)
 		st.SetLocationHook(locator.Enqueue)
 		go locator.Run(ctx)
-		if latest, err := st.LatestVehicleCondition(ctx); err == nil && latest.Lat != nil && latest.Lng != nil {
-			locator.Enqueue(*latest.Lat, *latest.Lng)
-		}
-		logger.Info("高德逆地理编码已启用")
+		// 小组件路线拿不到经纬度：回调已挂好，等有坐标来源（后续接口带上 lat/lng）时才会真的调用。
+		logger.Info("高德逆地理编码已启用（当前无坐标来源，等待车况带经纬度）")
 	} else {
 		logger.Info("未配置 DEEPAL_AMAP_KEY，跳过逆地理编码")
 	}
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(st, ocr.DemoRecognizer{}, logger, cfg.IngestKey),
+		Handler:           httpapi.New(st, ocr.DemoRecognizer{}, logger),
 		ReadHeaderTimeout: 10 * time.Second,
-	}
-
-	// 服务端直连 VDP(MQTT) 轮询实时车况（手机不在线时也能拿数据）。0 = 关闭。
-	if cfg.VDPPollInterval > 0 {
-		go vdp.NewPoller(st, logger, cfg.VDPPollInterval).Run(ctx)
 	}
 
 	errCh := make(chan error, 1)
