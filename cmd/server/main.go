@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/huangbh1024/deepal-log-api/internal/config"
+	"github.com/huangbh1024/deepal-log-api/internal/geo"
 	"github.com/huangbh1024/deepal-log-api/internal/httpapi"
 	"github.com/huangbh1024/deepal-log-api/internal/ocr"
 	"github.com/huangbh1024/deepal-log-api/internal/store"
@@ -52,6 +53,16 @@ func run() error {
 	logger.Info("数据库就绪", "dsn", "已连接")
 
 	st := store.New(db)
+	if cfg.AmapKey != "" {
+		locator := geo.NewLocator(st, geo.NewAmapGeocoder(cfg.AmapKey), logger)
+		st.SetLocationHook(locator.Enqueue)
+		go locator.Run(ctx)
+		// 小组件路线拿不到经纬度：回调已挂好，等有坐标来源（后续接口带上 lat/lng）时才会真的调用。
+		logger.Info("高德逆地理编码已启用（当前无坐标来源，等待车况带经纬度）")
+	} else {
+		logger.Info("未配置 DEEPAL_AMAP_KEY，跳过逆地理编码")
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           httpapi.New(st, ocr.DemoRecognizer{}, logger),

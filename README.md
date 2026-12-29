@@ -38,6 +38,7 @@ curl http://127.0.0.1:8080/healthz
 | `DEEPAL_ADDR` | `:8080` | HTTP 监听地址 |
 | `DEEPAL_DSN` | `root@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` | MySQL DSN；`parseTime`/`loc=UTC`/`multiStatements` 由程序统一设置，无需手写。本地 root 有口令时用环境变量覆盖，例如 `root:你的口令@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` |
 | `DEEPAL_AUTO_SEED` | `true` | 启动时是否在空库写入演示数据 |
+| `DEEPAL_AMAP_KEY` | 空 | 高德 Web 服务 key（逆地理编码）。⚠️ 小组件路线拿不到经纬度，目前配置了也不会触发（见第 14 节） |
 | `DEEPAL_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 
 ## Docker 部署
@@ -194,6 +195,19 @@ App 内用 `AppWidgetHost` 绑定深蓝官方小组件（`CarAppWidgetMedium` / 
 | —（昨日） | `CarReportDataWidget` 的 `car_report_day_total_kilo` / `car_report_day_ava_power` / `car_report_day_ava_oil` |
 
 胎压、保养、总里程、位置等字段小组件里没有，已随 LSP / VDP 路线一并下线。
+
+### 14. 车辆位置逆地理编码（高德，可选 · 当前无触发来源）
+
+`internal/geo` 保留：`Store.SetLocationHook` 挂上之后，任何带 `lat` / `lng` 的车况写入都会异步调用
+高德 Web 服务逆地理编码，把 `vehicles.location` 更新为「城市 + 区县」（如「厦门市湖里区」），
+`GET /api/energy/overview` 的 `vehicle.location` 随即反映新位置。
+
+- ⚠️ 车况数据源换成小组件后拿不到经纬度（`vehicle_conditions` 已下线），`SetLocationHook` 目前**没有调用方**：
+  配了 `DEEPAL_AMAP_KEY` 也不会更新位置，`vehicles.location` 仍是种子值。
+- 同一约 1km 网格（0.01°）24 小时内只请求一次高德；逆地理编码失败不影响车况入库，只记日志。
+- `DEEPAL_AMAP_KEY` 留空则完全关闭。高德使用 GCJ-02 坐标系，若坐标不是 GCJ-02 需要先确认或转换。
+- 以后有坐标来源时：`st.SetLocationHook(locator.Enqueue)`（写入时自动触发）或直接
+  `st.UpdateVehicleLocation(ctx, display)`（手动写 `vehicles.location`）都能接上。
 
 ## 数据模型
 

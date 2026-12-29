@@ -24,6 +24,10 @@ type Config struct {
 	DSN string
 	// AutoSeed 控制启动时是否在空库里写入演示数据，对应环境变量 DEEPAL_AUTO_SEED。
 	AutoSeed bool
+	// AmapKey 是高德 Web 服务 key，对应环境变量 DEEPAL_AMAP_KEY。
+	// 为空时关闭逆地理编码（不更新 vehicles.location）。注意：小组件路线没有经纬度来源，
+	// 目前配置了也不会触发。
+	AmapKey string
 	// LogLevel 是日志级别，对应环境变量 DEEPAL_LOG_LEVEL。
 	LogLevel slog.Level
 	// ShutdownTimeout 是优雅停机的等待时间。
@@ -36,6 +40,7 @@ func Load() (Config, error) {
 		Addr:            getenv("DEEPAL_ADDR", defaultAddr),
 		DSN:             getenv("DEEPAL_DSN", defaultDSN),
 		AutoSeed:        true,
+		AmapKey:         getenv("DEEPAL_AMAP_KEY", ""),
 		LogLevel:        slog.LevelInfo,
 		ShutdownTimeout: 10 * time.Second,
 	}
