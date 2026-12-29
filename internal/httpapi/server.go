@@ -12,15 +12,15 @@ import (
 
 	"github.com/huangbh1024/deepal-log-api/internal/ocr"
 	"github.com/huangbh1024/deepal-log-api/internal/store"
+	"github.com/huangbh1024/deepal-log-api/internal/widgetpack"
 )
 
 // Server 承载全部 HTTP 接口。
 type Server struct {
-	store     *store.Store
-	ocr       ocr.Recognizer
-	logger    *slog.Logger
-	ingestKey string
-	routes    []route
+	store  *store.Store
+	ocr    ocr.Recognizer
+	logger *slog.Logger
+	routes []route
 }
 
 type route struct {
@@ -30,9 +30,8 @@ type route struct {
 }
 
 // New 组装路由与中间件，返回可直接挂到 http.Server 的 Handler。
-// ingestKey 是 deepal-lsp 上报接口（POST /api/vehicle/condition）要求的共享密钥，空串表示不开放上报。
-func New(st *store.Store, recognizer ocr.Recognizer, logger *slog.Logger, ingestKey string) http.Handler {
-	s := &Server{store: st, ocr: recognizer, logger: logger, ingestKey: ingestKey}
+func New(st *store.Store, recognizer ocr.Recognizer, logger *slog.Logger) http.Handler {
+	s := &Server{store: st, ocr: recognizer, logger: logger}
 	s.routes = s.buildRoutes()
 
 	var handler http.Handler = s
@@ -43,7 +42,7 @@ func New(st *store.Store, recognizer ocr.Recognizer, logger *slog.Logger, ingest
 }
 
 func (s *Server) buildRoutes() []route {
-	return []route{
+	routes := []route{
 		{http.MethodGet, "/healthz", s.handleHealth},
 		{http.MethodGet, "/api/energy/overview", s.handleEnergyOverview},
 		{http.MethodGet, "/api/bills/overview", s.handleBillsOverview},
@@ -55,10 +54,14 @@ func (s *Server) buildRoutes() []route {
 		{http.MethodGet, "/api/notifications", s.handleNotifications},
 		{http.MethodGet, "/api/vehicles", s.handleVehicles},
 		{http.MethodGet, "/api/records", s.handleListRecords},
-		{http.MethodPost, "/api/vehicle/condition", s.handleIngestCondition},
-		{http.MethodGet, "/api/vehicle/condition", s.handleLatestCondition},
-		{http.MethodPost, "/api/vehicle/credentials", s.handleSaveVehicleCredentials},
+		{http.MethodGet, "/api/widget-packs", s.handleWidgetPacks},
+		{http.MethodPost, "/api/vehicle/widget-reading", s.handleSaveWidgetReading},
+		{http.MethodGet, "/api/vehicle/widget-reading", s.handleLatestWidgetReading},
 	}
+	for _, id := range widgetpack.IDs() {
+		routes = append(routes, route{http.MethodGet, "/api/widget-packs/" + id, s.handleWidgetPack})
+	}
+	return routes
 }
 
 // ServeHTTP 按「路径 → 方法」分发请求；未命中时返回统一 JSON 错误体。

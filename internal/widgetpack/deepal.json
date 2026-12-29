@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "deepal",
+  "name": "深蓝汽车",
+  "version": 1,
+  "packageName": "deepal.com.cn.app",
+  "providers": [
+    {
+      "role": "vehicle",
+      "provider": "deepal.com.cn.carwidget.CarAppWidgetMedium",
+      "fields": {
+        "rangeKm": "tvWidgetPowerMileage",
+        "rangeKmUnit": "tvWidgetPowerMileageUnit",
+        "batteryPercent": "tvWidgetPowerPercent",
+        "batteryPercentUnit": "tvWidgetPowerPercentUnit",
+        "batteryBar": "pbWidgetBattery",
+        "fuelKm": "tvWidgetOilAmount",
+        "fuelKmUnit": "tvWidgetOilAmountUnit",
+        "updatedAt": "tvWidgetTime",
+        "statusText": "tvMainInfo"
+      },
+      "guards": {
+        "blockIfVisible": ["flNotLoginView"],
+        "loadingIfVisible": ["pbWidgetProgress"]
+      },
+      "refresh": ["imgDefaultRefresh", "llWidgetTime", "tvWidgetTime"]
+    },
+    {
+      "role": "dailyReport",
+      "provider": "deepal.com.cn.carwidget.CarReportDataWidget",
+      "fields": {
+        "yesterdayKm": "car_report_day_total_kilo",
+        "yesterdayKwhPer100Km": "car_report_day_ava_power",
+        "yesterdayFuelLPer100Km": "car_report_day_ava_oil"
+      },
+      "guards": {
+        "blockIfVisible": ["carReport_flNotLoginView", "carReport_noAuthView"],
+        "loadingIfVisible": ["car_report_refresh_progress"]
+      },
+      "refresh": ["car_report_refresh_img", "car_report_refresh_layout"]
+    }
+  ]
+}

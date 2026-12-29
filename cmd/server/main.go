@@ -15,7 +15,6 @@ import (
 	"github.com/huangbh1024/deepal-log-api/internal/httpapi"
 	"github.com/huangbh1024/deepal-log-api/internal/ocr"
 	"github.com/huangbh1024/deepal-log-api/internal/store"
-	"github.com/huangbh1024/deepal-log-api/internal/vdp"
 )
 
 func main() {
@@ -55,13 +54,8 @@ func run() error {
 	st := store.New(db)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.New(st, ocr.DemoRecognizer{}, logger, cfg.IngestKey),
+		Handler:           httpapi.New(st, ocr.DemoRecognizer{}, logger),
 		ReadHeaderTimeout: 10 * time.Second,
-	}
-
-	// 服务端直连 VDP(MQTT) 轮询实时车况（手机不在线时也能拿数据）。0 = 关闭。
-	if cfg.VDPPollInterval > 0 {
-		go vdp.NewPoller(st, logger, cfg.VDPPollInterval).Run(ctx)
 	}
 
 	errCh := make(chan error, 1)
