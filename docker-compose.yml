@@ -30,6 +30,7 @@ services:
       DEEPAL_DSN: "root:${DEEPAL_MYSQL_ROOT_PASSWORD}@tcp(mysql:3306)/deepal_log?charset=utf8mb4"
       DEEPAL_AUTO_SEED: "true"
       DEEPAL_INGEST_KEY: "${DEEPAL_INGEST_KEY:-}"
+      DEEPAL_AMAP_KEY: "${DEEPAL_AMAP_KEY:-}"
       DEEPAL_VDP_POLL_INTERVAL: "${DEEPAL_VDP_POLL_INTERVAL:-10m}"
       DEEPAL_LOG_LEVEL: "info"
       TZ: Asia/Shanghai

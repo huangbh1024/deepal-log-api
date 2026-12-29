@@ -39,6 +39,7 @@ curl http://127.0.0.1:8080/healthz
 | `DEEPAL_DSN` | `root@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` | MySQL DSN；`parseTime`/`loc=UTC`/`multiStatements` 由程序统一设置，无需手写。本地 root 有口令时用环境变量覆盖，例如 `root:你的口令@tcp(127.0.0.1:3306)/deepal_log?charset=utf8mb4` |
 | `DEEPAL_AUTO_SEED` | `true` | 启动时是否在空库写入演示数据 |
 | `DEEPAL_INGEST_KEY` | 空 | deepal-lsp 上报车况接口（`POST /api/vehicle/condition`）的共享密钥，请求头 `X-Deepal-Log-Key` 要与之相等；留空 = 不开放上报（返回 503）。值要和 deepal-lsp 的 `Const.CONDITION_API_KEY` 一致 |
+| `DEEPAL_AMAP_KEY` | 空 | 高德 Web 服务 key；车况快照带经纬度时异步逆地理编码并更新 `vehicles.location`（如「厦门市湖里区」）；留空 = 关闭 |
 | `DEEPAL_VDP_POLL_INTERVAL` | `10m` | 服务端**直连 VDP(MQTT) 轮询**实时车况的间隔（Go duration，如 `10m`）；`0` = 关闭轮询。只有库里已有凭据（`POST /api/vehicle/credentials`）时才会真的去连 |
 | `DEEPAL_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 
@@ -204,6 +205,17 @@ curl http://127.0.0.1:18080/healthz
   **一个账号只允许一条 MQTT 连接**，服务端连上会顶掉手机深蓝 App 的连接（App 几秒后自己重连）。
 - ⚠️ `vcsToken` 会过期：过期后轮询日志会出现 `getConnConf 没返回 MQTT 连接信息（vcsToken 过期？）`，
   重新在手机上登录深蓝 App，再 `POST /api/vehicle/credentials` 一次就行。
+
+### 14. 车辆位置逆地理编码（高德，可选）
+
+在高德开放平台创建应用并添加「Web服务」类型的 Key 后，把 Key 配到 `DEEPAL_AMAP_KEY`；
+服务端在带 `lat` / `lng` 的车况快照成为最新快照后，异步调用高德 Web 服务逆地理编码，
+把 `vehicles.location` 更新为「城市 + 区县」（如「厦门市湖里区」），
+`GET /api/energy/overview` 的 `vehicle.location` 随即反映新位置。
+
+- 只在快照真正更新 `vehicles` 时触发：旧快照、重复快照不会把位置回退；服务启动时会用库里最新快照补拉一次。
+- 同一约 1km 网格（0.01°）24 小时内只请求一次高德；逆地理编码失败不影响车况入库，只记日志。
+- `DEEPAL_AMAP_KEY` 留空则完全关闭。高德使用 GCJ-02 坐标系，若车端坐标不是 GCJ-02，需要先确认或转换。
 
 ## 数据模型
 

@@ -11,6 +11,11 @@ import (
 	"github.com/huangbh1024/deepal-log-api/internal/model"
 )
 
+// SetLocationHook 设置最新车况写入后的位置回调（必须非阻塞）；需在开始并发处理请求前调用。
+func (s *Store) SetLocationHook(fn func(lat, lng float64)) {
+	s.locationHook = fn
+}
+
 // SaveVehicleCondition 落一次车况快照，并把最新值投影到 vehicles 表
 // —— GET /api/energy/overview 的 vehicle.batteryPercent / rangeKm 就读那里。
 func (s *Store) SaveVehicleCondition(ctx context.Context, in model.IngestConditionInput) (*model.VehicleCondition, error) {
@@ -47,7 +52,7 @@ ON DUPLICATE KEY UPDATE
 
 	// updated_at 只会前进：旧快照（车睡着时回的是最后一次缓存）不会把新数据盖回去。
 	// 胎压 / 保养这几个 App 要展示的字段车机偶尔给 0（= 没这项数据），值为 0 时保留库里的旧值。
-	if _, err := s.db.ExecContext(ctx, `
+	result, err := s.db.ExecContext(ctx, `
 UPDATE vehicles
 SET battery_percent = ?, range_km = ?, odometer_km = ?, updated_at = ?,
 	tire_pressure_bar = IF(? > 0, ?, tire_pressure_bar),
@@ -61,8 +66,13 @@ WHERE id = ? AND updated_at <= ?`,
 		in.MaintenanceDaysLeft, in.MaintenanceDaysLeft,
 		in.MaintenanceKmLeft, in.MaintenanceKmLeft,
 		in.MaintenanceKmLeft, in.MaintenanceKmLeft,
-		vehicle.ID, capturedAt); err != nil {
+		vehicle.ID, capturedAt)
+	if err != nil {
 		return nil, fmt.Errorf("更新车辆最新车况: %w", err)
+	}
+	if affected, err := result.RowsAffected(); err == nil && affected > 0 &&
+		s.locationHook != nil && in.Lat != nil && in.Lng != nil {
+		s.locationHook(*in.Lat, *in.Lng)
 	}
 
 	return &model.VehicleCondition{

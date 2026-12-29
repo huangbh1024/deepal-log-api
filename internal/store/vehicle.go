@@ -65,6 +65,22 @@ func (s *Store) activeVehicle(ctx context.Context) (*vehicleRow, error) {
 	return vehicle, nil
 }
 
+// UpdateVehicleLocation 更新当前车辆的展示位置（如「厦门市湖里区」）。
+func (s *Store) UpdateVehicleLocation(ctx context.Context, location string) error {
+	vehicle, err := s.activeVehicle(ctx)
+	if err != nil {
+		return err
+	}
+	if vehicle.Location == location {
+		return nil
+	}
+	if _, err := s.db.ExecContext(ctx,
+		`UPDATE vehicles SET location = ? WHERE id = ?`, location, vehicle.ID); err != nil {
+		return fmt.Errorf("更新车辆位置: %w", err)
+	}
+	return nil
+}
+
 func (s *Store) unreadNotificationCount(ctx context.Context, vehicleID int64) (int, error) {
 	var count int
 	err := s.db.QueryRowContext(ctx,

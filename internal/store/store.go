@@ -12,7 +12,8 @@ var ErrNotFound = errors.New("not found")
 
 // Store 是全部 SQL 查询的入口。
 type Store struct {
-	db *sql.DB
+	db           *sql.DB
+	locationHook func(lat, lng float64)
 }
 
 // New 基于已连接的 *sql.DB 创建 Store。

@@ -170,3 +170,59 @@ func TestSaveVehicleConditionProjectsOntoVehicle(t *testing.T) {
 		t.Fatalf("LatestVehicleCondition 应仍是最新快照: %+v, err=%v", latest, err)
 	}
 }
+
+func TestSaveVehicleConditionTriggersLocationHook(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	var got [][2]float64
+	st.SetLocationHook(func(lat, lng float64) {
+		got = append(got, [2]float64{lat, lng})
+	})
+
+	lat, lng := 24.63282, 118.033691
+	capturedAt := time.Now().UTC().Truncate(time.Second)
+	input := model.IngestConditionInput{
+		Soc: 70, RangeKm: 300, OdometerKm: 5330.3, CarStatus: 2,
+		Lat: &lat, Lng: &lng, CapturedAt: capturedAt, RawJSON: `{"soc":70}`,
+		Source: model.ConditionSourceVDP,
+	}
+	if _, err := st.SaveVehicleCondition(ctx, input); err != nil {
+		t.Fatalf("SaveVehicleCondition: %v", err)
+	}
+	if len(got) != 1 || got[0] != [2]float64{lat, lng} {
+		t.Fatalf("location hook = %v, want [[%v %v]]", got, lat, lng)
+	}
+
+	// 相同快照重复写入不会更新 vehicles，因此不应再次触发位置解析。
+	if _, err := st.SaveVehicleCondition(ctx, input); err != nil {
+		t.Fatalf("SaveVehicleCondition(duplicate): %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("重复快照触发了 location hook: %v", got)
+	}
+
+	// 旧快照不会覆盖 vehicles，也不应触发位置解析。
+	stale := input
+	stale.CapturedAt = capturedAt.Add(-time.Hour)
+	if _, err := st.SaveVehicleCondition(ctx, stale); err != nil {
+		t.Fatalf("SaveVehicleCondition(stale): %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("旧快照触发了 location hook: %v", got)
+	}
+}
+
+func TestUpdateVehicleLocationUpdatesEnergyOverview(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+	if err := st.UpdateVehicleLocation(ctx, "厦门市湖里区"); err != nil {
+		t.Fatalf("UpdateVehicleLocation: %v", err)
+	}
+	overview, err := st.EnergyOverview(ctx)
+	if err != nil {
+		t.Fatalf("EnergyOverview: %v", err)
+	}
+	if overview.Vehicle.Location != "厦门市湖里区" {
+		t.Fatalf("vehicle.location = %q, want 厦门市湖里区", overview.Vehicle.Location)
+	}
+}

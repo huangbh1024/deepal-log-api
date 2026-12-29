@@ -27,6 +27,9 @@ type Config struct {
 	// IngestKey 是 deepal-lsp 上报车况接口的共享密钥（请求头 X-Deepal-Log-Key），
 	// 对应环境变量 DEEPAL_INGEST_KEY。为空时 POST /api/vehicle/condition 返回 503。
 	IngestKey string
+	// AmapKey 是高德 Web 服务 key，对应环境变量 DEEPAL_AMAP_KEY。
+	// 为空时关闭逆地理编码（不更新 vehicles.location）。
+	AmapKey string
 	// VDPPollInterval 是服务端直连 VDP(MQTT) 轮询实时车况的间隔，对应环境变量
 	// DEEPAL_VDP_POLL_INTERVAL（Go duration，如 10m）。0 = 关闭轮询。
 	VDPPollInterval time.Duration
@@ -43,6 +46,7 @@ func Load() (Config, error) {
 		DSN:             getenv("DEEPAL_DSN", defaultDSN),
 		AutoSeed:        true,
 		IngestKey:       getenv("DEEPAL_INGEST_KEY", ""),
+		AmapKey:         getenv("DEEPAL_AMAP_KEY", ""),
 		VDPPollInterval: 10 * time.Minute,
 		LogLevel:        slog.LevelInfo,
 		ShutdownTimeout: 10 * time.Second,
